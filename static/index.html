@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChatLLM Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    html, body { height: 100%; background: #0d1117; color: #e6edf3; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 9999px; }
+    .prose-msg p { margin-bottom: 0.65rem; }
+    .prose-msg p:last-child { margin-bottom: 0; }
+    .prose-msg ul { list-style: disc; margin: 0.4rem 0 0.7rem 1.4rem; }
+    .prose-msg ol { list-style: decimal; margin: 0.4rem 0 0.7rem 1.4rem; }
+    .prose-msg code { background: #1f2937; padding: 0.12rem 0.35rem; border-radius: 0.3rem; font-size: 0.86em; color: #7dd3fc; }
+    .prose-msg pre { background: #090d13; border: 1px solid #30363d; border-radius: 0.6rem; padding: 0.85rem; overflow-x: auto; margin: 0.6rem 0; }
+    .prose-msg pre code { background: transparent; padding: 0; color: #e6edf3; }
+    .prose-msg strong { color: #ffffff; font-weight: 600; }
+  </style>
+</head>
+<body class="h-screen flex overflow-hidden">
+  <!-- Sidebar -->
+  <aside id="sidebar" class="w-72 shrink-0 bg-[#11161f] border-r border-[#263042] flex flex-col h-full">
+    <div class="p-4 border-b border-[#263042] flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-400 font-bold text-sm">AI</div>
+        <div>
+          <div class="text-sm font-semibold text-white">ChatLLM Studio</div>
+          <div id="api-badge" class="text-[11px] text-amber-400">Checking API…</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="p-3 space-y-2">
+      <button onclick="newChat()" class="w-full py-2 px-3 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition">+ New Chat</button>
+      <button onclick="toggleSettings(true)" class="w-full py-2 px-3 rounded-lg bg-[#192231] hover:bg-[#222e42] border border-[#2c3a50] text-slate-200 text-xs font-medium transition">API &amp; Model Settings</button>
+    </div>
+
+    <div class="px-3 pt-1 pb-1 text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Conversations</div>
+    <div id="conv-list" class="flex-1 overflow-y-auto px-2 pb-3 space-y-1"></div>
+  </aside>
+
+  <!-- Main Chat Area -->
+  <main class="flex-1 flex flex-col min-w-0">
+    <header class="h-14 border-b border-[#263042] px-4 flex items-center justify-between bg-[#0d1117]/90">
+      <div id="chat-title" class="text-sm font-semibold text-slate-100 truncate">New Chat</div>
+      <div id="active-model-pill" class="text-[11px] px-2.5 py-1 rounded-full bg-[#192231] border border-[#2c3a50] text-sky-300 font-mono">gpt-4o-mini</div>
+    </header>
+
+    <div id="error-banner" class="hidden mx-4 mt-3 px-4 py-2.5 rounded-lg bg-red-500/10 border border-red-500/40 text-red-300 text-xs flex items-center justify-between gap-3">
+      <span id="error-text"></span>
+      <button onclick="hideError()" class="underline shrink-0">Dismiss</button>
+    </div>
+
+    <div id="messages" class="flex-1 overflow-y-auto">
+      <div id="empty-state" class="h-full flex items-center justify-center p-6">
+        <div class="max-w-lg text-center space-y-5">
+          <div class="w-12 h-12 mx-auto rounded-2xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400 font-bold text-lg">AI</div>
+          <h1 class="text-2xl font-semibold text-white">How can I help you today?</h1>
+          <p class="text-sm text-slate-400">Powered by any OpenAI-compatible API (OpenAI, Gemini, Groq, OpenRouter, or local Ollama). No training required.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left text-xs">
+            <button onclick="sendQuick('Explain how Transformers work in simple terms')" class="p-3 rounded-xl bg-[#161d29] hover:bg-[#1f293b] border border-[#263042] text-slate-200 transition">Explain how Transformers work in simple terms</button>
+            <button onclick="sendQuick('Write a Python function to reverse a linked list')" class="p-3 rounded-xl bg-[#161d29] hover:bg-[#1f293b] border border-[#263042] text-slate-200 transition">Write a Python function to reverse a linked list</button>
+            <button onclick="sendQuick('Give me 5 resume bullet points for an AI project')" class="p-3 rounded-xl bg-[#161d29] hover:bg-[#1f293b] border border-[#263042] text-slate-200 transition">Give me 5 resume bullet points for an AI project</button>
+            <button onclick="sendQuick('Create a 7-day study plan to learn FastAPI')" class="p-3 rounded-xl bg-[#161d29] hover:bg-[#1f293b] border border-[#263042] text-slate-200 transition">Create a 7-day study plan to learn FastAPI</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Composer -->
+    <div class="border-t border-[#263042] p-4 bg-[#0d1117]">
+      <div class="max-w-3xl mx-auto">
+        <div class="flex items-end gap-2 bg-[#161d29] border border-[#2c3a50] focus-within:border-sky-500 rounded-2xl p-2 transition">
+          <textarea id="prompt-input" rows="1" placeholder="Message ChatLLM Studio… (Enter to send, Shift+Enter for new line)" class="flex-1 resize-none bg-transparent px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none max-h-44"></textarea>
+          <button id="send-btn" onclick="handleSend()" class="h-9 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition shrink-0">Send</button>
+          <button id="stop-btn" onclick="stopStream()" class="hidden h-9 px-4 rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 font-semibold text-sm transition shrink-0">Stop</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-[#11161f] border border-[#2c3a50] rounded-2xl p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-semibold text-white">API &amp; Model Settings</h2>
+        <button onclick="toggleSettings(false)" class="text-slate-400 hover:text-white text-lg">&times;</button>
+      </div>
+      <p class="text-xs text-slate-400">Defaults come from your <code class="text-sky-300">.env</code> file. Overrides below stay only in your browser.</p>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-300 mb-1">Provider Preset</label>
+          <select id="preset-select" onchange="applyPreset(this.value)" class="w-full rounded-lg bg-[#0d1117] border border-[#2c3a50] px-3 py-2 text-white">
+            <option value="">— Keep current —</option>
+            <option value="openai">OpenAI (gpt-4o-mini)</option>
+            <option value="groq">Groq (llama-3.3-70b-versatile)</option>
+            <option value="gemini">Google Gemini (gemini-2.0-flash)</option>
+            <option value="openrouter">OpenRouter (free Llama 3.1)</option>
+            <option value="ollama">Local Ollama (llama3.2)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">API Key (optional if set in .env)</label>
+          <input id="cfg-key" type="password" placeholder="sk-..." class="w-full rounded-lg bg-[#0d1117] border border-[#2c3a50] px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">Base URL</label>
+          <input id="cfg-base" type="text" placeholder="https://api.openai.com/v1" class="w-full rounded-lg bg-[#0d1117] border border-[#2c3a50] px-3 py-2 text-white font-mono" />
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">Model Name</label>
+          <input id="cfg-model" type="text" placeholder="gpt-4o-mini" class="w-full rounded-lg bg-[#0d1117] border border-[#2c3a50] px-3 py-2 text-white font-mono" />
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">Temperature: <span id="cfg-temp-val" class="text-sky-400">0.7</span></label>
+          <input id="cfg-temp" type="range" min="0" max="2" step="0.1" value="0.7" oninput="document.getElementById('cfg-temp-val').textContent=this.value" class="w-full accent-sky-500" />
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">System Prompt</label>
+          <textarea id="cfg-sys" rows="3" class="w-full rounded-lg bg-[#0d1117] border border-[#2c3a50] px-3 py-2 text-white"></textarea>
+        </div>
+      </div>
+
+      <div class="flex gap-2 pt-2">
+        <button onclick="saveSettings()" class="flex-1 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm">Save</button>
+        <button onclick="clearOverrides()" class="py-2 px-3 rounded-lg bg-[#192231] hover:bg-[#222e42] text-slate-300 text-sm">Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'chatllm_overrides_v1';
+    let conversations = [];
+    let activeId = null;
+    let serverConfig = null;
+    let abortCtrl = null;
+
+    const PRESETS = {
+      openai: { base_url: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+      groq: { base_url: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
+      gemini: { base_url: 'https://generativelanguage.googleapis.com/v1beta/openai/', model: 'gemini-2.0-flash' },
+      openrouter: { base_url: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.1-8b-instruct:free' },
+      ollama: { base_url: 'http://localhost:11434/v1', model: 'llama3.2:3b', api_key: 'ollama' },
+    };
+
+    function getOverrides() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); }
+      catch { return {}; }
+    }
+
+    function showError(msg) {
+      document.getElementById('error-text').textContent = msg;
+      document.getElementById('error-banner').classList.remove('hidden');
+    }
+    function hideError() { document.getElementById('error-banner').classList.add('hidden'); }
+
+    function toggleSettings(open) {
+      document.getElementById('settings-modal').classList.toggle('hidden', !open);
+      if (open) {
+        const o = getOverrides();
+        document.getElementById('cfg-key').value = o.api_key || '';
+        document.getElementById('cfg-base').value = o.base_url || serverConfig?.base_url || '';
+        document.getElementById('cfg-model').value = o.model || serverConfig?.model || '';
+        const t = o.temperature ?? serverConfig?.temperature ?? 0.7;
+        document.getElementById('cfg-temp').value = t;
+        document.getElementById('cfg-temp-val').textContent = t;
+        document.getElementById('cfg-sys').value = o.system_prompt || serverConfig?.system_prompt || '';
+      }
+    }
+
+    function applyPreset(name) {
+      const p = PRESETS[name];
+      if (!p) return;
+      document.getElementById('cfg-base').value = p.base_url;
+      document.getElementById('cfg-model').value = p.model;
+      if (p.api_key) document.getElementById('cfg-key').value = p.api_key;
+    }
+
+    function updateHeaderStatus() {
+      const o = getOverrides();
+      const model = o.model || serverConfig?.model || 'gpt-4o-mini';
+      const ready = Boolean(o.api_key || serverConfig?.configured);
+      document.getElementById('active-model-pill').textContent = model;
+      const badge = document.getElementById('api-badge');
+      badge.textContent = ready ? 'API connected' : 'Add API key in Settings/.env';
+      badge.className = 'text-[11px] ' + (ready ? 'text-emerald-400' : 'text-amber-400');
+    }
+
+    function saveSettings() {
+      const o = {
+        api_key: document.getElementById('cfg-key').value.trim(),
+        base_url: document.getElementById('cfg-base').value.trim(),
+        model: document.getElementById('cfg-model').value.trim(),
+        temperature: parseFloat(document.getElementById('cfg-temp').value),
+        system_prompt: document.getElementById('cfg-sys').value.trim(),
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(o));
+      updateHeaderStatus();
+      toggleSettings(false);
+    }
+
+    function clearOverrides() {
+      localStorage.removeItem(STORAGE_KEY);
+      updateHeaderStatus();
+      toggleSettings(false);
+    }
+
+    function renderConvList() {
+      const el = document.getElementById('conv-list');
+      el.innerHTML = '';
+      if (!conversations.length) {
+        el.innerHTML = '<div class="text-xs text-slate-500 text-center py-6">No chats yet</div>';
+        return;
+      }
+      conversations.forEach(c => {
+        const active = c.id === activeId;
+        const row = document.createElement('div');
+        row.className = `group flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm cursor-pointer transition ${active ? 'bg-[#1f293b] text-white' : 'text-slate-400 hover:bg-[#161d29] hover:text-slate-200'}`;
+        row.onclick = () => selectChat(c.id);
+
+        const title = document.createElement('span');
+        title.className = 'flex-1 truncate';
+        title.textContent = c.title;
+        row.appendChild(title);
+
+        const actions = document.createElement('div');
+        actions.className = 'hidden group-hover:flex items-center gap-1';
+
+        const ren = document.createElement('button');
+        ren.textContent = '✎';
+        ren.title = 'Rename';
+        ren.className = 'text-xs px-1 hover:text-sky-400';
+        ren.onclick = async (e) => {
+          e.stopPropagation();
+          const next = prompt('Rename conversation:', c.title);
+          if (!next || !next.trim()) return;
+          const res = await fetch(`/api/conversations/${c.id}`, {
+            method: 'PATCH',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ title: next.trim() }),
+          });
+          if (res.ok) {
+            const updated = await res.json();
+            conversations = conversations.map(x => x.id === c.id ? updated : x);
+            if (c.id === activeId) document.getElementById('chat-title').textContent = updated.title;
+            renderConvList();
+          }
+        };
+
+        const del = document.createElement('button');
+        del.textContent = '✕';
+        del.title = 'Delete';
+        del.className = 'text-xs px-1 hover:text-red-400';
+        del.onclick = async (e) => {
+          e.stopPropagation();
+          await fetch(`/api/conversations/${c.id}`, { method: 'DELETE' });
+          conversations = conversations.filter(x => x.id !== c.id);
+          if (activeId === c.id) {
+            activeId = conversations[0]?.id || null;
+            if (activeId) await selectChat(activeId);
+            else showEmpty();
+          }
+          renderConvList();
+        };
+
+        actions.append(ren, del);
+        row.appendChild(actions);
+        el.appendChild(row);
+      });
+    }
+
+    function showEmpty() {
+      const box = document.getElementById('messages');
+      document.getElementById('chat-title').textContent = 'New Chat';
+      box.innerHTML = '';
+      box.appendChild(emptyTemplate.cloneNode(true));
+    }
+
+    function appendMessage(role, content, id = null) {
+      const empty = document.getElementById('empty-state');
+      if (empty) empty.remove();
+
+      const box = document.getElementById('messages');
+      const wrap = document.createElement('div');
+      wrap.className = role === 'user' ? 'py-5 px-4' : 'py-5 px-4 bg-[#121822] border-y border-[#1f293b]';
+      if (id) wrap.id = id;
+
+      const inner = document.createElement('div');
+      inner.className = 'max-w-3xl mx-auto flex gap-3.5';
+
+      const avatar = document.createElement('div');
+      avatar.className = role === 'user'
+        ? 'w-8 h-8 rounded-lg bg-[#222e42] flex items-center justify-center text-xs font-semibold shrink-0'
+        : 'w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-400 flex items-center justify-center text-xs font-bold shrink-0';
+      avatar.textContent = role === 'user' ? 'You' : 'AI';
+
+      const body = document.createElement('div');
+      body.className = 'flex-1 min-w-0 text-sm leading-relaxed prose-msg';
+      if (role === 'user') {
+        body.className += ' whitespace-pre-wrap text-slate-100';
+        body.textContent = content;
+      } else {
+        body.innerHTML = content ? marked.parse(content) : '<span class="text-slate-500">Thinking…</span>';
+      }
+
+      inner.append(avatar, body);
+      wrap.appendChild(inner);
+      box.appendChild(wrap);
+      box.scrollTop = box.scrollHeight;
+      return body;
+    }
+
+    async function selectChat(id) {
+      activeId = id;
+      renderConvList();
+      const res = await fetch(`/api/conversations/${id}`);
+      if (!res.ok) return;
+      const detail = await res.json();
+      document.getElementById('chat-title').textContent = detail.title;
+      const box = document.getElementById('messages');
+      box.innerHTML = '';
+      if (!detail.messages.length) {
+        box.appendChild(emptyTemplate.cloneNode(true));
+      } else {
+        detail.messages.forEach(m => appendMessage(m.role, m.content));
+      }
+    }
+
+    async function newChat() {
+      hideError();
+      const res = await fetch('/api/conversations', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ title: 'New Chat' }),
+      });
+      const conv = await res.json();
+      conversations.unshift({ id: conv.id, title: conv.title, created_at: conv.created_at, updated_at: conv.updated_at });
+      activeId = conv.id;
+      renderConvList();
+      showEmpty();
+    }
+
+    function sendQuick(text) {
+      document.getElementById('prompt-input').value = text;
+      handleSend();
+    }
+
+    function stopStream() {
+      if (abortCtrl) abortCtrl.abort();
+    }
+
+    async function handleSend() {
+      hideError();
+      const input = document.getElementById('prompt-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      if (!activeId) await newChat();
+      input.value = '';
+      input.style.height = 'auto';
+
+      appendMessage('user', text);
+      const assistantBody = appendMessage('assistant', '');
+
+      const sendBtn = document.getElementById('send-btn');
+      const stopBtn = document.getElementById('stop-btn');
+      sendBtn.classList.add('hidden');
+      stopBtn.classList.remove('hidden');
+
+      abortCtrl = new AbortController();
+      const o = getOverrides();
+      let fullText = '';
+
+      try {
+        const res = await fetch(`/api/conversations/${activeId}/chat/stream`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            message: text,
+            api_key: o.api_key || undefined,
+            base_url: o.base_url || undefined,
+            model: o.model || undefined,
+            temperature: o.temperature,
+            system_prompt: o.system_prompt || undefined,
+          }),
+          signal: abortCtrl.signal,
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || `Request failed (${res.status})`);
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const events = buffer.split('\n\n');
+          buffer = events.pop() || '';
+
+          for (const raw of events) {
+            let evt = 'message';
+            let dataStr = '';
+            for (const line of raw.split('\n')) {
+              if (line.startsWith('event:')) evt = line.slice(6).trim();
+              if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+            }
+            if (!dataStr) continue;
+            const data = JSON.parse(dataStr);
+
+            if (evt === 'user_message' && data.title) {
+              document.getElementById('chat-title').textContent = data.title;
+              conversations = conversations.map(c => c.id === activeId ? { ...c, title: data.title } : c);
+              renderConvList();
+            } else if (evt === 'token') {
+              fullText += data.token;
+              assistantBody.innerHTML = marked.parse(fullText);
+              const box = document.getElementById('messages');
+              box.scrollTop = box.scrollHeight;
+            } else if (evt === 'error') {
+              showError(data.detail || 'API error');
+              if (!fullText) assistantBody.innerHTML = '<span class="text-red-400">Failed to generate response.</span>';
+            }
+          }
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') showError(err.message);
+      } finally {
+        sendBtn.classList.remove('hidden');
+        stopBtn.classList.add('hidden');
+        abortCtrl = null;
+      }
+    }
+
+    const emptyTemplate = document.getElementById('empty-state').cloneNode(true);
+
+    const inputEl = document.getElementById('prompt-input');
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        handleSend();
+      }
+    });
+    inputEl.addEventListener('input', () => {
+      inputEl.style.height = 'auto';
+      inputEl.style.height = Math.min(inputEl.scrollHeight, 176) + 'px';
+    });
+
+    (async function init() {
+      const [cfgRes, convRes] = await Promise.all([
+        fetch('/api/config'),
+        fetch('/api/conversations'),
+      ]);
+      serverConfig = await cfgRes.json();
+      conversations = await convRes.json();
+      updateHeaderStatus();
+      if (conversations.length) {
+        await selectChat(conversations[0].id);
+      } else {
+        renderConvList();
+      }
+    })();
+  </script>
+</body>
+</html>
